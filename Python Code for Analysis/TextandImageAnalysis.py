@@ -10,7 +10,7 @@
 #pip3 install time
 
 # import libraries
-import trainer as trainer
+#import trainer as trainer
 from azure.ai.textanalytics import TextAnalyticsClient
 from azure.core.credentials import AzureKeyCredential
 from sqlalchemy import create_engine, text
@@ -38,21 +38,6 @@ def authenticate_text_client():
     ta_credential = AzureKeyCredential(key)
     text_analytics_client = TextAnalyticsClient(endpoint=endpoint, credential=ta_credential)
     return text_analytics_client
-
-def authenticate_image_client(predictortrain):
-    # predictionendpoint
-    ENDPOINT = "https://dataminingasgfour-prediction.cognitiveservices.azure.com/"
-    training_key = "REMOVED_SECRET"
-    prediction_key = "REMOVED_SECRET"
-
-    if predictortrain == 'prediction':
-        prediction_credentials = ApiKeyCredentials(in_headers={"Prediction-key": prediction_key})
-        iclient = CustomVisionPredictionClient(ENDPOINT, prediction_credentials)
-    else:
-        trainer_credentials = ApiKeyCredentials(in_headers={"Training-key": training_key})
-        iclient = CustomVisionTrainingClient(ENDPOINT, trainer_credentials)
-    return iclient
-
 
 #runs sentiment analysis on tweets
 def sentiment_analysis(tweets):
@@ -119,30 +104,35 @@ tweet_scores_df = scoresource(tweet_text)
 tweets_wordlcoud_string =cleankeyphrases(tweet_scores_df)
 stopwords = set(STOPWORDS)
 stopwords.update(["€™", "©"])
-wordcloud_tweets = WordCloud(width = 800, height = 800,
-                     background_color ='white',
-                     stopwords = stopwords,
-                     min_font_size = 10).generate(tweets_wordlcoud_string)
+# wordcloud_tweets = WordCloud(width = 800, height = 800,
+#                      background_color ='white',
+#                      stopwords = stopwords,
+#                      min_font_size = 10).generate(tweets_wordlcoud_string)
+#
+# # create a wordcloud
+# plt.figure(figsize=(8, 8), facecolor=None)
+# plt.imshow(wordcloud_tweets)
+# plt.axis("off")
+# plt.tight_layout(pad=0)
+# plt.show()
+#
+# # Overall statistics for the pie
+# # Pie chart, where the slices will be ordered and plotted counter-clockwise:
+# labels = 'Positive', 'Neutral', 'Negative'
+# sizes = [tweet_scores_df['Positive'].mean(), tweet_scores_df['Neutral'].mean(), tweet_scores_df['Negative'].mean()]
+# explode = (0.1, 0.1, 0.1)
+# colors = ['lightgreen', 'orange', 'orangered']
+# fig1, ax1 = plt.subplots()
+# ax1.pie(sizes, explode=explode, labels=labels, autopct='%1.1f%%',
+#         shadow=True, startangle=90, colors=colors)
+# ax1.axis('equal')  # Equal aspect ratio ensures that pie is drawn as a circle.
+# plt.show()
 
-# create a wordcloud
-plt.figure(figsize=(8, 8), facecolor=None)
-plt.imshow(wordcloud_tweets)
-plt.axis("off")
-plt.tight_layout(pad=0)
-plt.show()
-
-# Overall statistics for the pie
-# Pie chart, where the slices will be ordered and plotted counter-clockwise:
-labels = 'Positive', 'Neutral', 'Negative'
-sizes = [tweet_scores_df['Positive'].mean(), tweet_scores_df['Neutral'].mean(), tweet_scores_df['Negative'].mean()]
-explode = (0.1, 0.1, 0.1)
-colors = ['lightgreen', 'orange', 'orangered']
-fig1, ax1 = plt.subplots()
-ax1.pie(sizes, explode=explode, labels=labels, autopct='%1.1f%%',
-        shadow=True, startangle=90, colors=colors)
-ax1.axis('equal')  # Equal aspect ratio ensures that pie is drawn as a circle.
-plt.show()
-
+ENDPOINT = "https://dataminingasgfour-prediction.cognitiveservices.azure.com/"
+training_key = "REMOVED_SECRET"
+prediction_key = "REMOVED_SECRET"
+credentials = ApiKeyCredentials(in_headers={"Training-key": training_key})
+trainer = CustomVisionTrainingClient(ENDPOINT, credentials)
 #I think we can just identify whether Trump is in an image or not
 #constants for the prediction model and tags
 project = trainer.create_project("TrumpAnalytics")
@@ -151,21 +141,19 @@ publish_iteration_name = "classifyModel"
 image_list = []
 #we might need face api
 #https://docs.microsoft.com/en-us/azure/cognitive-services/Face/Quickstarts/client-libraries?pivots=programming-language-python#display-and-frame-faces
+
+
 trump_tag = trainer.create_tag(project.id, "Trump")
-#needs to be updated to a URL with training images
-training_image_base_url = r"C:\Users\rober\OneDrive\Documents\Georgian Summer 2020\DataMining\SocialDataminingAssignmentFourRoutledge\GitRepo"
-prediction_images = tweet_df['images']
-trainer = authenticate_image_client('train')
-#need to compile images to train on
-#this code is based on the images being stored locally, but I'd bet we can find an image library online
-#base_image_url =
+training_image_base_loc = r"C:\Users\rober\OneDrive - Georgian College\DataMiningFinalAssignment\Python Code for Analysis\TrumpImageLibrary"
+
 #iterate over the images
-# for image_num in range(1, len()):
-# #replace hemlock_ with our image library
-#     file_name = "hemlock_{}.jpg".format(image_num)
+#change list to 17 when done
+for image_num in range(1, 2):
+#replace hemlock_ with our image library
+    file_name = r"\image{}.jpg".format(image_num)
 #replace this line with our image library
-#     with open(base_image_url + "/samples/vision/images/Hemlock/" + file_name, "rb") as image_contents:
-#         image_list.append(ImageFileCreateEntry(name=file_name, contents=image_contents.read(), tag_ids=[trump_tag.id]))
+    with open(training_image_base_loc + file_name, "rb") as image_contents:
+        image_list.append(ImageFileCreateEntry(name=file_name, contents=image_contents.read(), tag_ids=[trump_tag.id]))
 upload_result = trainer.create_images_from_files(project.id, ImageFileCreateBatch(images=image_list))
 if not upload_result.is_batch_successful:
     print("Image batch upload failed.")
@@ -182,20 +170,30 @@ while iteration.status != "Completed":
 # The iteration is now trained. Publish it to the project endpoint
 trainer.publish_iteration(project.id, iteration.id, publish_iteration_name, prediction_resource_id)
 
+prediction_images = tweet_df['images']
+prediction_image_list =[]
+results_list = []
 
-#now do the prediction
-predictor= authenticate_image_client('prediction')
-#rewrite this as a loop that goes over very item in prediction_images
-# with open(base_image_url + "/samples/vision/images/Test/test_image.jpg",mode='rb') as image_contents:
-#     results = predictor.classify_image(
-#         project.id, publish_iteration_name, image_contents.read())
+prediction_credentials = ApiKeyCredentials(in_headers={"Prediction-key": prediction_key})
+predictor = CustomVisionPredictionClient(ENDPOINT, prediction_credentials)
+for image_num in range(1, len(image_list)):
+    image_url = image_list[image_num]
+    name = "tweet{}".format(image_num)
+    with open(image_url,"rb") as image_contents:
+        prediction_image_list.append(ImageFileCreateEntry(name=name, contents=image_contents.read()))
+        results = predictor.classify_image(project.id, publish_iteration_name, image_contents.read())
+        results_list.append(results)
+# image_contents2 = prediction_image_list[0]
 
-    # Display the results.
-    for prediction in results.predictions:
-        print("\t" + prediction.tag_name +
-              ": {0:.2f}%".format(prediction.probability * 100))
+
+
+# Display the results.
+for prediction in results.predictions:
+    print("\t" + prediction.tag_name +
+          ": {0:.2f}%".format(prediction.probability * 100))
 
 #unpublish and delete the project to stay under the Azure limit
 #credentials:
 ##username = stupidgeorgian@hotmail.com
 ##password = REMOVED_SECRET
+#https://www.customvision.ai/projects
