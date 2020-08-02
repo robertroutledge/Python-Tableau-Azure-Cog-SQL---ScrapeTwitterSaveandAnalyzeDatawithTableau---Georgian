@@ -2,15 +2,13 @@
 #install azure-ai-textanalytics (version 3)
 #install sqlalchemy
 #install pymysql
-#install wordcloud
-#install matplotlib
 #install pandas
 #pip install azure-cognitiveservices-vision-customvision
 #pip install azure-cognitiveservices-vision-computervision
 #pip3 install time
+#pip3 isntall mysql.connector
 
 # import libraries
-#import trainer as trainer
 from azure.ai.textanalytics import TextAnalyticsClient
 from azure.core.credentials import AzureKeyCredential
 from sqlalchemy import create_engine, text
@@ -24,11 +22,7 @@ from azure.cognitiveservices.vision.customvision.training.models import ImageFil
 import time
 from azure.cognitiveservices.vision.customvision.prediction import CustomVisionPredictionClient
 from msrest.authentication import ApiKeyCredentials
-
-# frameworks for the Word Cloud:
-# First of all, you need to download the c++ build tools for the VS 2019 (the size is 4.76 g)
-# https://visualstudio.microsoft.com/thank-you-downloading-visual-studio/?sku=BuildTools&rel=16
-
+import mysql.connector
 
 #authenticates with Azure for Sentiment Analysis
 def authenticate_text_client():
@@ -59,6 +53,7 @@ def get_db_data():
 #runs Azure cognitive analysis on tweets
 def scoresource(alltweets,images):
     #These lists are needed to get the results of the sentiment analysis
+    results_df = pd.DataFrame(images,columns=['images'])
     positive_score = []
     neutral_score = []
     negative_score  = []
@@ -72,12 +67,21 @@ def scoresource(alltweets,images):
         neutral_score.append(scores.confidence_scores.neutral)
         negative_score.append(scores.confidence_scores.negative)
         keyphrases.append(phrases.key_phrases)
-    tuples = list(zip(alltweets,positive_score,neutral_score,negative_score,keyphrases,images))
-    results_df = pd.DataFrame(tuples,columns=['tweet_text','Positive','Neutral','Negative','Key_Phrases','images'])
+    newkeyphrases = []
+    for item in keyphrases:
+        words = ' '.join(map(str,item))
+        newkeyphrases.append(words)
+    #tuples = list(zip(alltweets,positive_score,neutral_score,negative_score,keyphrases,images))
+    results_df['tweettext'] = alltweets
+    results_df['positive'] = positive_score
+    results_df['neutral'] = neutral_score
+    results_df['negative'] = negative_score
+    results_df['keyphrases'] = newkeyphrases
+    #results_df = pd.DataFrame(tuples,columns=['tweettext','positive','neutral','negative','keyphrases','images'])
     return results_df
 
 # cleans the tweets of punctuation
-def cleankeyphrases(df):
+def cleankeyphrasesforwordcloud(df):
     comment_words = ''
     # typecaste every value to the string
     for val in df.Key_Phrases:
@@ -97,35 +101,6 @@ tweet_text = tweet_df['text'].tolist()
 image_urls = tweet_df['images'].tolist()
 client = authenticate_text_client()
 tweet_df = scoresource(tweet_text,image_urls)
-
-
-#create the string for wordcloud and generate word clouds
-tweets_wordlcoud_string =cleankeyphrases(tweet_df)
-stopwords = set(STOPWORDS)
-stopwords.update(["€™", "©"])
-# wordcloud_tweets = WordCloud(width = 800, height = 800,
-#                      background_color ='white',
-#                      stopwords = stopwords,
-#                      min_font_size = 10).generate(tweets_wordlcoud_string)
-#
-# # create a wordcloud
-# plt.figure(figsize=(8, 8), facecolor=None)
-# plt.imshow(wordcloud_tweets)
-# plt.axis("off")
-# plt.tight_layout(pad=0)
-# plt.show()
-#
-# # Overall statistics for the pie
-# # Pie chart, where the slices will be ordered and plotted counter-clockwise:
-# labels = 'Positive', 'Neutral', 'Negative'
-# sizes = [tweet_df['Positive'].mean(), tweet_df['Neutral'].mean(), tweet_df['Negative'].mean()]
-# explode = (0.1, 0.1, 0.1)
-# colors = ['lightgreen', 'orange', 'orangered']
-# fig1, ax1 = plt.subplots()
-# ax1.pie(sizes, explode=explode, labels=labels, autopct='%1.1f%%',
-#         shadow=True, startangle=90, colors=colors)
-# ax1.axis('equal')  # Equal aspect ratio ensures that pie is drawn as a circle.
-# plt.show()
 
 ENDPOINT = "https://dataminingasgfour-prediction.cognitiveservices.azure.com/"
 training_key = "REMOVED_SECRET"
@@ -212,12 +187,22 @@ for image in prediction_images:
 print("the algorithm is finished")
 
 #append score result to tweet_df
-tweet_df['PercentageLikelihoodTrumpInImage'] = results_list
+tweet_df['likelihoodtrumpimage'] = results_list
 
-#this displays the dataframe tweet_df, the contents of which we'll show on our website
-print(tweet_df.head())
-print(tweet_df.columns)
-
+#send the data to a new SQL table
+conn = mysql.connector.connect(
+    host="rssnews-db.cmhk8qnm6hfj.us-east-2.rds.amazonaws.com",
+    user="admin",
+    password="REMOVED_SECRET",
+    database="data_mining"
+)
+mycursor = conn.cursor()
+sql = ("DROP TABLE IF EXISTS analyzeddata")
+mycursor.execute(sql)
+conn.commit()
+engine = create_engine('mysql+mysqlconnector://admin:REMOVED_SECRET@rssnews-db.cmhk8qnm6hfj.us-east-2.rds.amazonaws.com:3306/data_mining', echo=False)
+conn = engine.connect()
+tweet_df.to_sql('analyzeddata',con=conn)
 
 #unpublish and delete the project to stay under the Azure limit
 #https://www.customvision.ai/projects
