@@ -204,9 +204,5 @@ engine = create_engine('mysql+mysqlconnector://admin:REMOVED_SECRET@rssnews-db.c
 conn = engine.connect()
 tweet_df.to_sql('analyzeddata',con=conn)
 
-#unpublish and delete the project to stay under the Azure limit
-#https://www.customvision.ai/projects
-#credentials:
-##username = stupidgeorgian@hotmail.com
-##password = REMOVED_SECRET
+
 
